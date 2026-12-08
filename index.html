@@ -9270,17 +9270,14 @@ var _sampleLoaded=false;
 function loadSampleData(){
   var btn=document.getElementById('btn-sample');
   if(_sampleLoaded){
-    // 清除示例数据
-    
     D.chains=[]; D._columns=[]; D._colOrder=['_name']; D._chainColVals={}; _chainSeries={};
-    COL_KEY_MAP={}; _colHidden={};
+    COL_KEY_MAP={}; _colHidden={}; _colWidths={};
     lockedChains={};hiddenChains={};lockedRows={};hiddenRows={};collapsed={};
     _tabChains=[]; _currentL8Id=null;
     historyStack=[];historyIdx=-1;selChain=null;lastClickEvs=[];selMulti=[];
     _sampleLoaded=false; if(btn) btn.textContent='★示例';
-    // 直接清空表头 DOM（保留项目名称列）
     var thead=document.getElementById('gt-thead-tr');
-    if(thead){ var ths=thead.querySelectorAll('th'); ths.forEach(function(th){ if(th.textContent.trim()!=='项目名称'&&!th.classList.contains('gt-drag-th')&&!th.classList.contains('gt-add-col')) th.remove(); }); }
+    if(thead){ var ths=thead.querySelectorAll('th'); ths.forEach(function(th){ if(th.textContent.trim()!='项目名称'&&!th.classList.contains('gt-drag-th')&&!th.classList.contains('gt-add-col')) th.remove(); }); }
     fixupAllOrders(); buildTable(); draw2D();
     return;
   }
@@ -9288,202 +9285,58 @@ function loadSampleData(){
   COL_KEY_MAP={}; _colHidden={}; _colWidths={};
   lockedChains={};hiddenChains={};lockedRows={};hiddenRows={};collapsed={};
   historyStack=[];historyIdx=-1;selChain=null;lastClickEvs=[];selMulti=[];
-  // ===== 列定义 =====
-  var colID={key:'uid',name:'唯一标识',type:'text',seq:_colSeqNext++};
-  var colK={key:'hotkey',name:'快捷键',type:'text',seq:_colSeqNext++};
-  var colN={key:'note',name:'功能/分区备注',type:'text',seq:_colSeqNext++};
-  var colD={key:'date',name:'上架时间',type:'date',precision:'day',seq:_colSeqNext++};
-  var colE={key:'endDate',name:'最后修改时间',type:'date',precision:'day',seq:-2};
-  var colC={key:'codeloc',name:'代码位置',type:'text',seq:_colSeqNext++};
+
   var ts=Date.now();
+  // 内置列 key（seq 固定）：-4 date / -5 value / -6 person / -7 place / -8 reason
   function mk(id,name,level,parentId,cat){
     var c={id:id+ts,name:name,category:cat||'main',level:level,parent:parentId,events:[],refs:[],_columns:[]};
     D.chains.push(c);
     if(!D._chainColVals[c.id]) D._chainColVals[c.id]={};
-    D._chainColVals[c.id][colID.key]=c.id;
     return c;
   }
-  // feat：链级存功能属性（快捷键/备注/代码位置），事件存「步骤/范围」
-  // steps = [ [步骤名, 上架时间, 最后修改时间], ... ]
-  function feat(id,name,parent,hotkey,note,code,steps){
-    var c=mk(id,name,parent.level-1,parent.id,'leaf');
-    var cv=D._chainColVals[c.id]={};
-    cv[colID.key]=c.id; cv[colK.key]=hotkey; cv[colN.key]=note; cv[colC.key]=code;
-    cv['_dmode_'+colE.key]='latest';
-    (steps||[]).forEach(function(s){
-      var e={id:genEvId(),date:s[1],time:'',event:s[0],value:1,endDate:s[2],zIndex:'0'};
-      e[colID.key]=e.id;
-      c.events.push(e);
-    });
-    return c;
+  function addEv(chain, o){
+    var e={id:genEvId(),date:o.date,time:o.time||'',event:o.event,value:o.value,
+           person:o.person||'',place:o.place||'',reason:o.reason||'',unit:o.unit||'',zIndex:'0'};
+    chain.events.push(e);
+    return e;
   }
-  // ===== 层级骨架 =====
-  var root=mk('root','时间线',8,null,'main');
-  root._columns=[colID,colK,colN,colD,colE,colC];
-  D._colOrder.push(colID.key,colK.key,colN.key,colD.key,colE.key,colC.key);
-  var ui=mk('ui','UI',7,root.id);
-  var home=mk('home','首页',6,ui.id);
-  var topbar=mk('topbar','顶部导航栏',5,home.id);
-  var sidebar=mk('sidebar','侧边栏',5,home.id);
-  var mainview=mk('mainview','主视图',5,home.id);
-  var interact=mk('interact','全局交互',5,home.id);
-  // ===== 顶部导航栏 - 文件 =====
-  var file=mk('file','文件',4,topbar.id);
-  var f_undo=feat('fundo','撤回',file,'Ctrl+Z','撤销上一步操作','undo() 2512',[
-    ['编组','2026-06-08','2026-08-18'],['删除','2026-06-08','2026-08-18'],['重命名','2026-06-10','2026-08-18'],['合并','2026-06-20','2026-08-20']
-  ]);
-  var f_redo=feat('fredo','重做',file,'Ctrl+Y','重做被撤销的操作','redo() 2519',[
-    ['编组','2026-06-08','2026-08-18'],['删除','2026-06-08','2026-08-18'],['合并','2026-06-20','2026-08-20']
-  ]);
-  var f_open=feat('fopen','打开文件夹',file,'Ctrl+O','从本地文件夹导入层级结构','openLocalFolder() 1160',[
-    ['目录树扫描','2026-06-10','2026-08-18'],['层级导入','2026-06-15','2026-08-18']
-  ]);
-  var f_save=feat('fsave','保存',file,'Ctrl+S','保存到本地文件','saveToFile() 1383',[
-    ['本地文件','2026-06-09','2026-08-18'],['云端同步','2026-08-12','2026-08-24']
-  ]);
-  var f_export=feat('fexport','导出',file,'','导出数据文件','exportFile() 2709',[
-    ['导出 JSON','2026-06-15','2026-08-18'],['导出 HTML','2026-06-20','2026-08-18']
-  ]);
-  // ===== 顶部导航栏 - 设置 =====
-  var setm=mk('setm','设置',4,topbar.id);
-  var s_level=feat('slevel','层级',setm,'','查看 L1-L8 层级说明','showLevelInfo() 2691',[
-    ['L1-L8 说明','2026-07-12','2026-08-20']
-  ]);
-  var s_short=feat('sshort','快捷键',setm,'','查看快捷键一览','showShortcuts() 7723',[
-    ['快捷键一览','2026-07-15','2026-08-20']
-  ]);
-  // ===== 顶部导航栏 - 视图 =====
-  var viewm=mk('viewm','视图',4,topbar.id);
-  var v_table=feat('vtable','表格',viewm,'Ctrl+F1','切换到表格视图','switchView(0) 2563',[
-    ['数据表格','2026-06-08','2026-08-18']
-  ]);
-  var v_chart=feat('vchart','图表',viewm,'Ctrl+F2','切换到图表视图','switchView(1) 2563',[
-    ['2D事件图','2026-06-25','2026-08-20'],['甘特图','2026-07-02','2026-08-20']
-  ]);
-  var v_3d=feat('v3d','三轴',viewm,'Ctrl+F3','切换到三轴视图','switchView(2) 2563',[
-    ['3D三维视图','2026-07-10','2026-08-20']
-  ]);
-  var v_gantt=feat('vgantt','甘特图',viewm,'','显示/隐藏甘特图层','toggleGantt() 2663',[
-    ['显示甘特层','2026-07-02','2026-08-20'],['隐藏甘特层','2026-07-02','2026-08-20']
-  ]);
-  var v_axis=feat('vaxis','刻度',viewm,'','显示/隐藏轴刻度','toggleGanttAxis() 2669',[
-    ['显示刻度','2026-07-05','2026-08-20'],['隐藏刻度','2026-07-05','2026-08-20']
-  ]);
-  var v_refs=feat('vrefs','关系线',viewm,'','显示/隐藏引用关系线','toggleRefs() 2675',[
-    ['显示关系线','2026-08-05','2026-08-24'],['隐藏关系线','2026-08-05','2026-08-24']
-  ]);
-  // ===== 顶部导航栏 - AI助手 =====
-  var aim=feat('aim','AI助手',topbar,'','AI 智能问答助手','showAiAssistant() 2351',[
-    ['智能问答','2026-08-10','2026-08-24'],['智能导入','2026-08-10','2026-08-24']
-  ]);
-  // ===== 顶部导航栏 - 用户 =====
-  var userm=mk('userm','用户',4,topbar.id);
-  var u_login=feat('ulogin','登录',userm,'','账号登录/注册','sbLoginEmail() 908',[
-    ['邮箱登录','2026-08-14','2026-08-24'],['免密登录','2026-08-14','2026-08-24']
-  ]);
-  var u_theme=feat('utheme','外观',userm,'','浅色/深色主题切换','setTheme() 779',[
-    ['浅色','2026-08-14','2026-08-24'],['深色','2026-08-14','2026-08-24']
-  ]);
-  var u_sync=feat('usync','云端同步',userm,'','同步设置到云端','syncSettingsToCloud() 1055',[
-    ['设置同步','2026-08-12','2026-08-24'],['数据上传','2026-08-12','2026-08-24'],['数据下载','2026-08-12','2026-08-24']
-  ]);
-  var u_logout=feat('ulogout','退出登录',userm,'','退出当前账号','sbLogout() 957',[
-    ['清除会话','2026-08-14','2026-08-24']
-  ]);
-  // ===== 侧边栏 =====
-  var sb_search=feat('sbsearch','搜索',sidebar,'','按名称过滤链','doSearch() 5116',[
-    ['按名称过滤','2026-06-12','2026-08-18']
-  ]);
-  var sb_group=feat('sbgroup','编组',sidebar,'Ctrl+G','新建编组','addProject() 5896',[
-    ['新建编组','2026-06-18','2026-08-20']
-  ]);
-  var sb_import=feat('sbimport','导入',sidebar,'','智能导入 Excel/CSV 等','importData() 6128',[
-    ['Excel','2026-06-20','2026-08-20'],['CSV','2026-06-20','2026-08-20'],['JSON','2026-06-20','2026-08-20'],['文件夹','2026-06-10','2026-08-18'],
-    ['列格式','2026-06-20','2026-08-29'],['单位列','2026-08-29','2026-08-29'],['金额识别(币种符号)','2026-08-29','2026-08-29'],
-    ['编码检测','2026-06-20','2026-08-29'],['类型推断合并','2026-08-29','2026-08-29'],
-    ['关联列(外键)','2026-08-29','2026-08-29'],['千分位剥离','2026-08-29','2026-08-29'],
-    ['外键(SQL同型)','2026-08-29','2026-08-29'],['多Sheet外键检测','2026-08-29','2026-08-29']
-  ]);
-  var sb_sample=feat('sbsample','示例',sidebar,'','加载示例数据','loadSampleData() 9342',[
-    ['框架结构','2026-08-25','2026-08-25'],['人体参数','2026-08-18','2026-08-25']
-  ]);
-  // ===== 主视图（三个视图各有独立上栏与工作区）=====
-  function viewNode(id,name,parent,hotkey,note,code){
-    var c=mk(id,name,parent.level-1,parent.id,'main');
-    var cv=D._chainColVals[c.id]={};
-    cv[colID.key]=c.id; cv[colK.key]=hotkey; cv[colN.key]=note; cv[colC.key]=code;
-    cv['_dmode_'+colE.key]='latest';
-    return c;
-  }
-  var mv_table=viewNode('mvtable','表格视图',mainview,'Ctrl+F1','数据表格','switchView(0) 2563');
-  var mv_chart=viewNode('mvchart','图表视图',mainview,'Ctrl+F2','2D 事件图/甘特图','switchView(1) 2563');
-  var mv_3d=viewNode('mv3d','三轴视图',mainview,'Ctrl+F3','3D 三维视图','switchView(2) 2563');
-  // 表格视图：上栏（游客/字段隐藏）+ 工作区（行/列）
-  var mvt_hd=mk('mvthd','上栏',3,mv_table.id,'main');
-  feat('mvtdoc','游客',mvt_hd,'','文档名/点击显示全部数据','gt-doc-name 360',[
-    ['显示全部数据','2026-06-08','2026-08-18']
-  ]);
-  feat('mvtcol','字段隐藏',mvt_hd,'','列显示管理','toggleColPicker() 2610',[
-    ['显示列','2026-06-08','2026-08-18'],['隐藏列','2026-06-08','2026-08-18']
-  ]);
-  feat('mvtref','标签栏',mvt_hd,'','显示当前文件的外键关联文件（无外键则不显示）','buildTabs() 3003',[
-    ['外键显示','2026-08-29','2026-08-29'],['点击跳转','2026-08-29','2026-08-29']
-  ]);
-  var mvt_ws=mk('mvtws','工作区',3,mv_table.id,'main');
-  feat('mvtrow','行',mvt_ws,'','数据行（链/事件）','buildTable() 3027',[
-    ['链行','2026-06-08','2026-08-18'],['事件行','2026-06-08','2026-08-18']
-  ]);
-  feat('mvtcoln','列',mvt_ws,'','数据列（字段）','addColumn() 5123',[
-    ['自定义列','2026-06-08','2026-08-18'],['内置列','2026-06-08','2026-08-18']
-  ]);
-  // 图表视图：上栏（定位/图表样式）+ 工作区（画布）
-  var mvc_hd=mk('mvchd','上栏',3,mv_chart.id,'main');
-  feat('mvcloc','定位',mvc_hd,'','2D 轴定位配置','showAxis2dConfig() 2072',[
-    ['X轴定位','2026-06-25','2026-08-20'],['Y轴定位','2026-06-25','2026-08-20']
-  ]);
-  feat('mvcstyle','图表样式',mvc_hd,'','图表类型切换','pickChartType() 7773',[
-    ['阶梯图','2026-06-25','2026-08-20'],['折线图','2026-06-25','2026-08-20'],['曲线图','2026-06-25','2026-08-20'],['柱状图','2026-07-05','2026-08-20'],['点状图','2026-07-05','2026-08-20']
-  ]);
-  var mvc_ws=mk('mvcws','工作区',3,mv_chart.id,'main');
-  feat('mvccanvas','画布',mvc_ws,'','2D 事件图/甘特图渲染','draw2D() 6238',[
-    ['2D事件图','2026-06-25','2026-08-20'],['甘特图','2026-07-02','2026-08-20']
-  ]);
-  // 三轴视图：上栏（三轴映射/视角）+ 工作区（画布）
-  var mv3_hd=mk('mv3hd','上栏',3,mv_3d.id,'main');
-  feat('mv3axis','三轴映射',mv3_hd,'','X/Y/Z 轴数据映射','toggleAxisPopup() 2021',[
-    ['X轴','2026-07-10','2026-08-20'],['Y轴','2026-07-10','2026-08-20'],['Z轴','2026-07-10','2026-08-20']
-  ]);
-  feat('mv3view','视角',mv3_hd,'','三维视角切换','set3DView() 2232',[
-    ['顶视','2026-07-10','2026-08-20'],['正视','2026-07-10','2026-08-20'],['右视','2026-07-10','2026-08-20'],['立体图','2026-07-10','2026-08-20']
-  ]);
-  var mv3_ws=mk('mv3ws','工作区',3,mv_3d.id,'main');
-  feat('mv3canvas','画布',mv3_ws,'','3D 三维视图渲染','draw3D() 7153',[
-    ['3D三维视图','2026-07-10','2026-08-20']
-  ]);
-  // ===== 全局交互 =====
-  var g_selall=feat('gselall','全选',interact,'Ctrl+A','全选所有链','keydown 7673',[
-    ['全选所有链','2026-06-08','2026-08-18']
-  ]);
-  var g_del=feat('gdel','排除',interact,'Delete','排除选中项（隐藏+锁定，数据保留可恢复）','ctxDelete() 4536',[
-    ['排除链','2026-06-08','2026-08-18'],['排除事件','2026-06-08','2026-08-18']
-  ]);
-  var g_dissolve=feat('gdissolve','解散',interact,'Ctrl+Shift+G','解散选中群组','ctxDissolveTarget() 4612',[
-    ['解散群组','2026-06-20','2026-08-20']
-  ]);
-  var g_rename=feat('grename','重命名',interact,'F2','重命名选中的链','startRename() 6111',[
-    ['重命名链','2026-06-10','2026-08-18'],['重命名事件','2026-06-10','2026-08-18']
-  ]);
-  // ===== refs 引用边（展示关联能力）=====
-  v_table.refs.push({type:'同功能',target:mv_table.id});
-  v_chart.refs.push({type:'同功能',target:mv_chart.id});
-  v_3d.refs.push({type:'同功能',target:mv_3d.id});
-  f_undo.refs.push({type:'相反',target:f_redo.id});
+
+  // 星辰科技有限公司 · 2026 年度业务示例
+  var c1 = mk('c1','SAAS产品迭代',8,null,'product');
+  var c1a = mk('c1a','前端模块开发',7,'c1','product');
+  var c1b = mk('c1b','后端微服务拆分',6,'c1a','product');
+  var c2 = mk('c2','品牌推广计划',8,null,'market');
+  var c2a = mk('c2a','线上投放执行',7,'c2','market');
+  var c3 = mk('c3','融资与财务规划',8,null,'finance');
+
+  addEv(c1, {date:'2026-01-15',time:'09:30',event:'需求评审启动v2.0',person:'张工-产品',place:'北京总部',reason:'用户反馈v1.0体验差',value:8.5,unit:'人天'});
+  addEv(c1, {date:'2026-02-20',time:'14:00',event:'UI全面改版设计',person:'李设计-UI',place:'北京总部',reason:'竞品上线新功能',value:15,unit:'人天'});
+  addEv(c1, {date:'2026-03-10',time:'10:00',event:'后端重构架构评审',person:'王工-后端',place:'远程',reason:'性能瓶颈严重',value:22,unit:'人天'});
+  addEv(c1, {date:'2026-04-05',time:'16:00',event:'MVP内测发布',person:'全体研发',place:'北京总部',reason:'季度目标压力',value:35,unit:'人天'});
+  addEv(c1, {date:'2026-05-09',time:'08:00',event:'性能压测通过',person:'王工-后端',place:'北京总部',reason:'准备公测',value:28,unit:'人天'});
+  addEv(c1, {date:'2026-06-15',time:'10:00',event:'v2.0公测上线',person:'全体研发',place:'线上',reason:'达到里程碑',value:42,unit:'人天'});
+  addEv(c1a, {date:'2026-01-20',time:'10:00',event:'组件库搭建',person:'李设计-UI',place:'北京总部',reason:'UI改版需求',value:10,unit:'人天'});
+  addEv(c1a, {date:'2026-03-01',time:'09:00',event:'虚拟滚动实现',person:'小李-前端',place:'北京总部',reason:'页面性能优化',value:18,unit:'人天'});
+  addEv(c1a, {date:'2026-05-10',time:'14:00',event:'多语言适配',person:'小李-前端',place:'北京总部',reason:'公测上线冲刺',value:12,unit:'人天'});
+  addEv(c1b, {date:'2026-02-01',time:'15:00',event:'用户服务拆分',person:'王工-后端',place:'北京总部',reason:'单体架构瓶颈',value:25,unit:'人天'});
+  addEv(c1b, {date:'2026-04-10',time:'11:00',event:'数据服务改造',person:'王工-后端',place:'北京总部',reason:'数据处理慢',value:30,unit:'人天'});
+  addEv(c2, {date:'2026-01-05',time:'11:00',event:'品牌策略制定',person:'陈总-市场',place:'上海分部',reason:'品牌知名度低',value:3,unit:'万元'});
+  addEv(c2, {date:'2026-02-14',time:'09:00',event:'小红书种草投放',person:'小刘-运营',place:'线上',reason:'情人节营销',value:2.5,unit:'万元'});
+  addEv(c2, {date:'2026-03-20',time:'14:30',event:'SaaS峰会参展',person:'陈总-市场',place:'杭州',reason:'行业展会机会',value:8,unit:'万元'});
+  addEv(c2, {date:'2026-04-18',time:'16:00',event:'SEM投放优化',person:'小刘-运营',place:'线上',reason:'转化率提升',value:5,unit:'万元'});
+  addEv(c2, {date:'2026-05-25',time:'10:00',event:'深圳渠道签约',person:'陈总-市场',place:'深圳',reason:'华南拓展',value:12,unit:'万元'});
+  addEv(c2a, {date:'2026-02-20',time:'16:00',event:'KOL合作执行',person:'小刘-运营',place:'线上',reason:'种草数据追踪',value:1.8,unit:'万元'});
+  addEv(c2a, {date:'2026-04-01',time:'10:00',event:'百度投放优化',person:'小刘-运营',place:'线上',reason:'SEM关键词优化',value:3.2,unit:'万元'});
+  addEv(c3, {date:'2026-01-10',time:'10:00',event:'年度财报审计',person:'赵财务-CFO',place:'北京总部',reason:'年终close',value:1.2,unit:'万元'});
+  addEv(c3, {date:'2026-02-28',time:'15:00',event:'银行授信申请',person:'赵财务-CFO',place:'北京总部',reason:'现金流紧张',value:50,unit:'万元'});
+  addEv(c3, {date:'2026-04-01',time:'09:00',event:'BP投递与路演',person:'周总-CEO',place:'北京总部',reason:'A轮融资准备',value:200,unit:'万元'});
+  addEv(c3, {date:'2026-05-15',time:'14:00',event:'DD材料提交',person:'赵财务-CFO',place:'北京总部',reason:'投资人尽调',value:0.8,unit:'万元'});
+  addEv(c3, {date:'2026-06-30',time:'10:00',event:'A轮500万签约',person:'周总-CEO',place:'北京总部',reason:'达成投资协议',value:500,unit:'万元'});
+
   fixupAllOrders();
   syncEffectiveColumns();
-  // 示例数据默认关闭累加线
-  D.chains.forEach(function(c){ if(c.events&&c.events.length>0||childrenOf(c.id).length>0) _cumLineHidden[c.id]=true; });
   buildTable();
-  console.log('软件框架结构示例数据已加载');
+  console.log('星辰科技示例数据已加载');
   _sampleLoaded=true;
   var btn=document.getElementById('btn-sample'); if(btn) btn.textContent='✖清除示例';
 }
